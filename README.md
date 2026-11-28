@@ -77,21 +77,34 @@ Trained models are not in git. They are regenerated with `python manage.py retra
 | `DJANGO_DEBUG` | Debug mode | `True` locally, `False` in production |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hosts | `localhost,127.0.0.1` |
 
-## API (current)
+## API
+
+All responses are JSON in USD. Errors use `{"error": "...", "details": ...}`. List endpoints are paginated (`?page=`, `?page_size=` up to 1000).
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| POST | `/api/token/`, `/api/token/refresh/` | no | JWT pair / refresh |
-| GET | `/api/price/?range=30d` | no | OHLCV history |
-| GET | `/api/features/` | no | Technical indicators |
-| GET | `/api/compare/` | no | Model metrics |
-| GET | `/api/backtest/?days=30` | no | Predicted vs actual |
-| GET | `/api/predict/` | no | Latest stored prediction |
-| GET | `/api/sentiment/` | no | Fear & Greed Index |
-| GET/POST | `/api/portfolio/` | yes | Paper-trading wallet |
-| GET/POST | `/api/alerts/` | yes | Price alerts |
+| POST | `/api/register/` | no | `{username, email, password}` -> 201 `{user, access, refresh}` (10/hour) |
+| POST | `/api/token/` | no | Login -> `{access, refresh}` (5/min) |
+| POST | `/api/token/refresh/` | no | Rotate the refresh token (old one is blacklisted) |
+| GET | `/api/me/` | yes | Current user |
+| GET | `/api/price/?days=30` | no | OHLCV history, newest first (`?range=30d` also works) |
+| GET | `/api/ohlcv/` | no | OHLCV; `start_date`, `end_date`, `days`, `ordering=-date` |
+| GET | `/api/features/` | no | Indicators; same filters as `/ohlcv/` |
+| GET | `/api/compare/` | no | Latest run metrics per model; naive baseline last (`is_baseline`) |
+| GET | `/api/backtest/?model=stacked&days=30` | no | Predicted vs actual (all 4 models if `model` omitted) |
+| GET | `/api/predict/` | no | Next-day prediction: price, range, direction, per-model breakdown, baseline, `stale` flag |
+| GET | `/api/sentiment/` | no | Fear & Greed Index (cached 5 min) |
+| GET/POST | `/api/portfolio/` | yes | Wallet; POST `{action: buy|sell, amount_usd}` |
+| GET | `/api/trades/` | yes | Your trade history |
+| GET/POST | `/api/alerts/` | yes | List (`?is_triggered=false`) / create `{target_price, direction}` |
+| GET/PATCH/DELETE | `/api/alerts/<id>/` | yes | Editing a target re-arms the alert |
 
-The `/api/predict/` response will include a per-model breakdown (`rf`, `xgb`, `lstm`, `stacked`) once the real inference pipeline lands.
+## Daily update
+
+`python manage.py daily_update` runs ingest, compute_features, predict_tomorrow and check_alerts. It does not retrain.
+Run it once a day after 00:30 UTC, when the previous daily candle is complete.
+On Windows, use Task Scheduler with the action `E:\path\to\venv\Scripts\python.exe manage.py daily_update` and "Start in" set to the `backend` folder.
+Retrain occasionally with `python manage.py retrain`.
 
 ## Roadmap
 

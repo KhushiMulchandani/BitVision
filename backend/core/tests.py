@@ -2,6 +2,8 @@ from datetime import date
 from decimal import Decimal
 from io import StringIO
 from unittest import mock
+from django.test import override_settings
+import requests
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -9,7 +11,7 @@ from django.core.management import call_command
 from rest_framework.test import APITestCase
 
 from core.alerts import check_alerts
-from core.models import OHLCV, Alert, ModelMetric, Portfolio, Prediction, Trade
+from core.models import OHLCV, Alert, ModelMetric, Portfolio, Prediction, Trade, Feature 
 from ml.model_loader import ModelsNotTrained
 
 from django.core.cache import cache
@@ -287,3 +289,62 @@ class AlertTests(APITestCase):
         out = StringIO()
         call_command("check_alerts", stdout=out)
         self.assertIn("Alerts triggered: 0", out.getvalue())
+class OpsTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_rotated_refresh_token_is_blacklisted(self):
+        User.objects.create_user("r", "r@example.com", PASSWORD)
+        tokens = self.client.post("/api/token/", {"username": "r", "password": PASSWORD}, format="json").data
+        ok = self.client.post("/api/token/refresh/", {"refresh": tokens["refresh"]}, format="json")
+        self.assertEqual(ok.status_code, 200)
+        reuse = self.client.post("/api/token/refresh/", {"refresh": tokens["refresh"]}, format="json")
+        self.assertEqual(reuse.status_code, 401)
+
+    @override_settings(CORS_ALLOWED_ORIGINS=["http://localhost:5173"])
+    def test_cors_only_allows_listed_origins(self):
+        ok = self.client.get("/api/price/", HTTP_ORIGIN="http://localhost:5173")
+        bad = self.client.get("/api/price/", HTTP_ORIGIN="http://evil.example")
+        self.assertEqual(ok.headers.get("Access-Control-Allow-Origin"), "http://localhost:5173")
+        self.assertNotIn("Access-Control-Allow-Origin", bad.headers)
+
+    def test_ohlcv_days_ordering_and_validation(self):
+        for d in range(1, 11):
+            _candle(100 + d, date(2026, 1, d))
+        self.assertEqual(self.client.get("/api/ohlcv/?days=3").data["count"], 4)
+        first = self.client.get("/api/ohlcv/?ordering=-date").data["results"][0]
+        self.assertEqual(first["date"], "2026-01-10")
+        self.assertEqual(self.client.get("/api/ohlcv/?days=0").status_code, 400)
+
+    def test_features_days_filter(self):
+        for d in range(1, 11):
+            Feature.objects.create(date=date(2026, 1, d))
+        self.assertEqual(self.client.get("/api/features/?days=3").data["count"], 4)
+
+    def test_price_accepts_days_and_range(self):
+        for d in range(1, 11):
+            _candle(100 + d, date(2026, 1, d))
+        self.assertEqual(self.client.get("/api/price/?days=2").data["count"], 3)
+        self.assertEqual(self.client.get("/api/price/?range=2d").data["count"], 3)
+
+
+class SentimentTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_success_is_cached(self):
+        fake = mock.Mock()
+        fake.json.return_value = {"data": [{"value": "55", "value_classification": "Greed",
+                                            "timestamp": "1", "time_until_update": "100"}]}
+        with mock.patch("core.views.requests.get", return_value=fake) as get:
+            r1 = self.client.get("/api/sentiment/")
+            r2 = self.client.get("/api/sentiment/")
+        self.assertEqual(r1.data["value"], "55")
+        self.assertEqual(r2.data["value_classification"], "Greed")
+        get.assert_called_once()
+
+    def test_upstream_failure_does_not_leak_details(self):
+        with mock.patch("core.views.requests.get", side_effect=requests.ConnectionError("secret host detail")):
+            r = self.client.get("/api/sentiment/")
+        self.assertEqual(r.status_code, 502)
+        self.assertNotIn("secret", str(r.data))

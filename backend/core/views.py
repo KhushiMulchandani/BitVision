@@ -9,6 +9,8 @@ from .models import OHLCV,Feature,Prediction,ModelMetric,Portfolio,Alert,Trade
 from rest_framework.views import APIView
 from rest_framework import status
 import requests
+import logging
+from django.core.cache import cache
 
 from django.db.models import Case, IntegerField, Max, When
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -22,19 +24,28 @@ from .serializers import (OHLCVSerializer, FeatureSerializer, PredictionSerializ
                           TradeSerializer, TradeRequestSerializer)
 from .trading import TradeError, execute_trade
 
+logger = logging.getLogger(__name__)
 
-class OHLCVFilter(filters.FilterSet):
+class DateRangeFilter(filters.FilterSet):
     start_date = filters.DateFilter(field_name="date", lookup_expr="gte")
     end_date = filters.DateFilter(field_name="date", lookup_expr="lte")
+    days = filters.NumberFilter(method="filter_days", min_value=1)
+    ordering = filters.OrderingFilter(fields=(("date", "date"),))
 
+    def filter_days(self, queryset, name, value):
+        latest = queryset.model.objects.aggregate(m=Max("date"))["m"]
+        if latest is None:
+            return queryset
+        return queryset.filter(date__gte=latest - timedelta(days=int(value)))
+
+
+class OHLCVFilter(DateRangeFilter):
     class Meta:
         model = OHLCV
         fields = ["start_date", "end_date"]
 
-class FeatureFilter(filters.FilterSet):
-    start_date = filters.DateFilter(field_name="date", lookup_expr="gte")
-    end_date = filters.DateFilter(field_name="date", lookup_expr="lte")
 
+class FeatureFilter(DateRangeFilter):
     class Meta:
         model = Feature
         fields = ["start_date", "end_date"]
@@ -58,33 +69,18 @@ class FeatureListView(generics.ListAPIView):
     filterset_class = FeatureFilter
 
 class PriceListView(generics.ListAPIView):
-    """
-    GET /api/price/?range=30d
-    Returns historical price data from OHLCV for the last N days.
-    """
+    """GET /api/price/?days=30  (or ?range=30d) - newest first."""
     serializer_class = OHLCVSerializer
 
     def get_queryset(self):
-        try:
-            queryset = OHLCV.objects.all().order_by("-date")
-            range_param = self.request.query_params.get("range", None)
-
-            if range_param and range_param.endswith("d"):
-                try:
-                    days = int(range_param[:-1])
-                    if days > 0:
-                        latest_entry = OHLCV.objects.order_by("-date").first()
-                        if latest_entry:
-                            start_date = latest_entry.date - timedelta(days=days)
-                            queryset = queryset.filter(date__gte=start_date)
-                except ValueError:
-                    pass
-
-            return queryset
-        except Exception:
-            return OHLCV.objects.none()
-
-
+        qs = OHLCV.objects.order_by("-date")
+        params = self.request.query_params
+        raw = params.get("days") or (params.get("range") or "").rstrip("d")
+        if raw.isdigit() and int(raw) > 0:
+            latest = qs.first()
+            if latest:
+                qs = qs.filter(date__gte=latest.date - timedelta(days=int(raw)))
+        return qs
 # class CompareListView(generics.ListAPIView):
 #     """
 #     GET /api/compare/
@@ -444,36 +440,29 @@ class AlertDetailView(generics.RetrieveUpdateDestroyAPIView):
     def perform_update(self, serializer):
         serializer.save(is_triggered=False, triggered_at=None)
 
+FNG_URL = "https://api.alternative.me/fng/?limit=1"
+
+
 class SentimentView(APIView):
-    """
-    GET /api/sentiment/
-    Fetches the latest Fear & Greed Index from alternative.me API.
-    """
+    """GET /api/sentiment/ - latest Fear & Greed Index (cached 5 minutes)."""
+
     def get(self, request):
+        cached = cache.get("sentiment")
+        if cached:
+            return Response(cached)
         try:
-            url = "https://api.alternative.me/fng/?limit=1"
-            response = requests.get(url, timeout=5)
-            
-            if response.status_code == 200:
-                data = response.json()
-                fng_data = data.get("data", [])[0]
-                return Response(
-                    {
-                        "value": fng_data.get("value"),
-                        "value_classification": fng_data.get("value_classification"),
-                        "timestamp": fng_data.get("timestamp"),
-                        "time_until_update": fng_data.get("time_until_update"),
-                    },
-                    status=status.HTTP_200_OK,
-                )
-            else:
-                return Response(
-                    {"error": "Failed to fetch Fear & Greed Index from external API."},
-                    status=status.HTTP_502_BAD_GATEWAY,
-                )
-        except Exception as e:
-            return Response(
-                {"error": "An error occurred while fetching sentiment data.", "details": str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-        
+            resp = requests.get(FNG_URL, timeout=5)
+            resp.raise_for_status()
+            item = resp.json()["data"][0]
+        except (requests.RequestException, ValueError, KeyError, IndexError):
+            logger.exception("Fear & Greed fetch failed")
+            return Response({"error": "Fear & Greed Index is temporarily unavailable.", "details": None},
+                            status=status.HTTP_502_BAD_GATEWAY)
+        payload = {
+            "value": item.get("value"),
+            "value_classification": item.get("value_classification"),
+            "timestamp": item.get("timestamp"),
+            "time_until_update": item.get("time_until_update"),
+        }
+        cache.set("sentiment", payload, 300)
+        return Response(payload)        
