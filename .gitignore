@@ -23,3 +23,6 @@ models/
 *.bak
 *.zip
 .ipynb_checkpoints/
+
+notebooks/anaconda_projects/
+models/experiments/
