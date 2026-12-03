@@ -5,6 +5,12 @@ import "../../styles/page-shell.css";
 const usd = (v) =>
   `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const previousDay = (date) => {
+  const d = new Date(`${date.slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+};
+
 function PredictionTable() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -27,10 +33,13 @@ function PredictionTable() {
     };
   }, []);
 
-  const { table, hits, counted } = useMemo(() => {
+    const { table, hits, counted } = useMemo(() => {
     const asc = [...rows].sort((a, b) => a.date.localeCompare(b.date));
-    const withDir = asc.map((r, i) => {
-      const prev = i > 0 ? Number(asc[i - 1].actual_price) : null;
+    const actualByDate = new Map(
+      asc.map((r) => [r.date.slice(0, 10), Number(r.actual_price)])
+    );
+    const withDir = asc.map((r) => {
+      const prev = actualByDate.get(previousDay(r.date)) ?? null;
       const pred = Number(r.predicted_price);
       const actual = Number(r.actual_price);
       const hit = prev != null ? pred > prev === actual > prev : null;
@@ -43,7 +52,6 @@ function PredictionTable() {
       counted: known.length,
     };
   }, [rows]);
-
   return (
     <section className="page-shell tight">
       <div className="bv-pagehead">
