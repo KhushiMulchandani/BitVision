@@ -1,4 +1,3 @@
-import Navbar from "../components/landing/Navbar";
 import "../components/models/Models.css";
 
 import ModelsHeader from "../components/models/ModelsHeader";
@@ -9,7 +8,6 @@ import FeatureImportance from "../components/models/FeatureImportance";
 function Models() {
   return (
     <>
-      <Navbar />
 
       <main className="models-page">
 

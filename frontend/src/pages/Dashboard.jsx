@@ -1,8 +1,31 @@
-import React, { useEffect, useState } from 'react';
-import API, { getSentiment } from '../services/api';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import API from '../services/api';
+import '../styles/page-shell.css';
+
+const unwrap = (res) => (res.data.results ? res.data.results : res.data);
+const usd = (v, d = 2) =>
+  `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+const num = (v, d = 2) => (v != null ? Number(v).toFixed(d) : 'N/A');
+
+const sentimentColor = (c) => {
+  const l = (c || '').toLowerCase();
+  if (l.includes('extreme fear')) return '#DC2626';
+  if (l.includes('fear')) return '#EA580C';
+  if (l.includes('neutral')) return '#CA8A04';
+  return '#16A34A';
+};
+
+const rsiLabel = (v) => {
+  if (v == null) return null;
+  if (v < 30) return { text: 'Oversold', cls: 'warn' };
+  if (v > 70) return { text: 'Overbought', cls: 'warn' };
+  return { text: 'Neutral', cls: '' };
+};
 
 function Dashboard() {
-  const [latestPrice, setLatestPrice] = useState(null);
+  const [series, setSeries] = useState([]);
   const [indicators, setIndicators] = useState([]);
   const [prediction, setPrediction] = useState(null);
   const [sentiment, setSentiment] = useState(null);
@@ -10,152 +33,184 @@ function Dashboard() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchDashboardData();
+    let cancelled = false;
+    Promise.allSettled([
+      API.get('price/', { params: { days: 90 } }),
+      API.get('features/', { params: { page_size: 5 } }),
+      API.get('predict/'),
+      API.get('sentiment/'),
+    ])
+      .then(([priceRes, featureRes, predictRes, sentimentRes]) => {
+        if (cancelled) return;
+        if (priceRes.status === 'fulfilled') {
+          const rows = [...unwrap(priceRes.value)].sort((a, b) => a.date.localeCompare(b.date));
+          setSeries(rows.map((r) => ({ date: r.date, close: Number(r.close) })));
+        }
+        if (featureRes.status === 'fulfilled') setIndicators(unwrap(featureRes.value));
+        if (predictRes.status === 'fulfilled') setPrediction(predictRes.value.data);
+        if (sentimentRes.status === 'fulfilled') setSentiment(sentimentRes.value.data);
+        if ([priceRes, featureRes, predictRes, sentimentRes].every((r) => r.status === 'rejected')) {
+          setError('Cannot reach the server. Is the backend running?');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const fetchDashboardData = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [priceRes, featureRes, predictRes, sentimentRes] = await Promise.allSettled([
-        API.get('price/'),
-        API.get('features/'),
-        API.get('predict/'),
-        API.get('sentiment/') // <--- Direct Axios request
-      ]);
-
-      // 1. Process Price Data
-      if (priceRes.status === 'fulfilled') {
-        const data = priceRes.value.data.results ? priceRes.value.data.results : priceRes.value.data;
-        if (Array.isArray(data) && data.length > 0) {
-          const sortedData = [...data].sort((a, b) => new Date(b.date) - new Date(a.date));
-          setLatestPrice(sortedData[0]);
-        } else if (data && typeof data === 'object') {
-          setLatestPrice(data);
-        }
-      } else {
-        console.error("Price fetch failed:", priceRes.reason);
-      }
-
-      // 2. Process Feature Indicators Data
-      if (featureRes.status === 'fulfilled') {
-        const data = featureRes.value.data.results ? featureRes.value.data.results : featureRes.value.data;
-        if (Array.isArray(data) && data.length > 0) {
-          const sortedFeatures = [...data].sort((a, b) => new Date(b.date) - new Date(a.date));
-          setIndicators(sortedFeatures);
-        } else {
-          setIndicators([]);
-        }
-      } else {
-        console.error("Features fetch failed:", featureRes.reason);
-      }
-
-      // 3. Process Prediction Data
-      if (predictRes.status === 'fulfilled') {
-        setPrediction(predictRes.value.data);
-      } else {
-        console.error("Predict fetch failed:", predictRes.reason);
-      }
-
-      // 4. Process Sentiment Data
-      if (sentimentRes.status === 'fulfilled') {
-        setSentiment(sentimentRes.value.data); // <--- Access .data from response
-      } else {
-        console.error("Sentiment fetch failed:", sentimentRes.reason);
-      }
-    } catch (err) {
-      console.error('Failed to load dashboard data:', err);
-      setError('Error fetching dashboard feed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Helper function to color code Fear & Greed status
-  const getSentimentColor = (classification) => {
-    if (!classification) return '#333';
-    const lower = classification.toLowerCase();
-    if (lower.includes('extreme fear')) return '#dc3545';
-    if (lower.includes('fear')) return '#fd7e14';
-    if (lower.includes('neutral')) return '#ffc107';
-    if (lower.includes('greed')) return '#28a745';
-    return '#20c997';
-  };
+  const latest = series[series.length - 1];
+  const prev = series[series.length - 2];
+  const change = latest && prev ? ((latest.close - prev.close) / prev.close) * 100 : null;
+  const predChange = prediction
+    ? ((prediction.predicted_price - prediction.current_close) / prediction.current_close) * 100
+    : null;
+  const fng = sentiment ? Number(sentiment.value) : null;
 
   return (
-    <div style={{ padding: '30px', maxWidth: '1100px', margin: '0 auto' }}>
-      <h1>BitVision Overview</h1>
+    <div className="page-shell">
+      <div className="bv-pagehead">
+        <h1>Market Overview</h1>
+        <p>Daily Bitcoin data, the latest next-day prediction and market sentiment. All prices are in USD.</p>
+      </div>
 
-      {loading && <p>Loading market data & AI predictions...</p>}
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+      {error && <div className="bv-note error">{error}</div>}
+      {loading && <div className="bv-loading">Loading market data…</div>}
 
       {!loading && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginTop: '20px' }}>
-          
-          {/* Card 1: Latest Price */}
-          <div style={{ border: '1px solid #e0e0e0', padding: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
-            <h3>Bitcoin Live Price</h3>
-            {latestPrice ? (
-              <div>
-                <p style={{ fontSize: '28px', fontWeight: 'bold', margin: '10px 0', color: '#111827' }}>
-                  ${Number(latestPrice.close ?? 0).toLocaleString()}
-                </p>
-                <small style={{ color: '#666' }}>Date: {latestPrice.date ? latestPrice.date : 'Live'}</small>
+        <>
+          {prediction?.stale && (
+            <div className="bv-note warn">
+              The prediction is out of date. Run <code>python manage.py daily_update</code> to refresh it.
+            </div>
+          )}
+
+          <div className="bv-grid">
+            <div className="bv-card">
+              <div className="bv-cardtitle">Latest close</div>
+              <div className="bv-big">{latest ? usd(latest.close) : 'N/A'}</div>
+              {change != null && (
+                <span className={`bv-badge ${change >= 0 ? 'good' : 'bad'}`}>
+                  {change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(2)}% vs. previous day
+                </span>
+              )}
+              {latest && <p className="bv-muted">As of {latest.date}</p>}
+            </div>
+
+            <div className="bv-card">
+              <div className="bv-cardtitle">Next-day prediction</div>
+              {prediction ? (
+                <>
+                  <div className="bv-big">{usd(prediction.predicted_price)}</div>
+                  <span className="bv-badge">
+                    {predChange >= 0 ? '▲' : '▼'} {Math.abs(predChange).toFixed(2)}% expected
+                  </span>
+                  <p className="bv-muted">
+                    80% range {usd(prediction.lower_price, 0)} – {usd(prediction.upper_price, 0)}
+                  </p>
+                  <p className="bv-muted">
+                    {prediction.models?.stacked?.label || 'Stacked Ensemble'} · for {prediction.date}
+                  </p>
+                  <Link to="/prediction" style={{ color: '#15803D', fontWeight: 600, fontSize: '.88rem' }}>
+                    See all models →
+                  </Link>
+                </>
+              ) : (
+                <p className="bv-muted">No prediction available yet.</p>
+              )}
+            </div>
+
+            <div className="bv-card">
+              <div className="bv-cardtitle">Fear &amp; Greed</div>
+              {sentiment ? (
+                <>
+                  <div className="bv-big" style={{ color: sentimentColor(sentiment.value_classification) }}>
+                    {sentiment.value}<span className="bv-muted"> / 100</span>
+                  </div>
+                  <strong style={{ color: sentimentColor(sentiment.value_classification) }}>
+                    {sentiment.value_classification}
+                  </strong>
+                  <div className="bv-bar">
+                    <span style={{ width: `${fng}%`, background: sentimentColor(sentiment.value_classification) }} />
+                  </div>
+                </>
+              ) : (
+                <p className="bv-muted">Sentiment is temporarily unavailable.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="bv-card">
+            <div className="bv-between">
+              <h2>Price, last 90 days</h2>
+              <span className="bv-muted">Daily close (USD)</span>
+            </div>
+            {series.length > 1 ? (
+              <div style={{ width: '100%', height: 280 }}>
+                <ResponsiveContainer>
+                  <AreaChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="dashFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#5FA777" stopOpacity={0.35} />
+                        <stop offset="100%" stopColor="#5FA777" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke="#EEF2F7" vertical={false} />
+                    <XAxis dataKey="date" tickFormatter={(d) => d.slice(5)} minTickGap={32}
+                           tick={{ fontSize: 12, fill: '#64748B' }} />
+                    <YAxis domain={['auto', 'auto']} width={56}
+                           tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                           tick={{ fontSize: 12, fill: '#64748B' }} />
+                    <Tooltip formatter={(v) => [usd(v), 'Close']} />
+                    <Area type="monotone" dataKey="close" stroke="#5FA777" strokeWidth={2.5} fill="url(#dashFill)" />
+                  </AreaChart>
+                </ResponsiveContainer>
               </div>
             ) : (
-              <p>No live price data available.</p>
+              <p className="bv-muted">No price history available.</p>
             )}
           </div>
 
-          {/* Card 2: AI Prediction */}
-          <div style={{ border: '1px solid #e0e0e0', padding: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
-            <h3>Next Signal / Prediction</h3>
-            {prediction ? (
-              <div>
-                <p style={{ fontSize: '28px', fontWeight: 'bold', color: '#28a745', margin: '10px 0' }}>
-                  ${Number(prediction.predicted_price || 0).toLocaleString()}
-                </p>
-                <p style={{ color: '#333' }}>Model: <strong>{prediction.model_used || 'Ensemble'}</strong></p>
+          <div className="bv-card">
+            <div className="bv-between">
+              <h2>Technical indicators</h2>
+              <span className="bv-muted">Latest 5 days</span>
+            </div>
+            {indicators.length > 0 ? (
+              <div className="bv-tablewrap">
+                <table className="bv-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th className="bv-num">RSI (14)</th>
+                      <th>Reading</th>
+                      <th className="bv-num">MACD</th>
+                      <th className="bv-num">MA 20</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {indicators.map((ind) => {
+                      const label = rsiLabel(ind.rsi_14);
+                      return (
+                        <tr key={ind.id ?? ind.date}>
+                          <td>{ind.date}</td>
+                          <td className="bv-num">{num(ind.rsi_14)}</td>
+                          <td>{label && <span className={`bv-badge ${label.cls}`}>{label.text}</span>}</td>
+                          <td className="bv-num">{num(ind.macd)}</td>
+                          <td className="bv-num">{ind.ma_20 != null ? usd(ind.ma_20, 0) : 'N/A'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             ) : (
-              <p>No active prediction generated yet.</p>
+              <p className="bv-muted">No indicator data returned.</p>
             )}
           </div>
-
-          {/* Card 3: Fear & Greed Index Widget */}
-          <div style={{ border: '1px solid #e0e0e0', padding: '20px', borderRadius: '8px', backgroundColor: '#fafafa' }}>
-            <h3>Market Sentiment</h3>
-            {sentiment ? (
-              <div>
-                <p style={{ fontSize: '28px', fontWeight: 'bold', color: getSentimentColor(sentiment.value_classification), margin: '10px 0' }}>
-                  {sentiment.value} <span style={{ fontSize: '18px', fontWeight: 'normal' }}>/ 100</span>
-                </p>
-                <p style={{ fontWeight: 'bold', color: getSentimentColor(sentiment.value_classification) }}>
-                  {sentiment.value_classification}
-                </p>
-              </div>
-            ) : (
-              <p>No sentiment data available.</p>
-            )}
-          </div>
-
-          {/* Card 4: Technical Indicators */}
-          <div style={{ border: '1px solid #e0e0e0', padding: '20px', borderRadius: '8px', backgroundColor: '#fafafa', gridColumn: '1 / -1' }}>
-            <h3>Technical Indicators</h3>
-            {indicators && indicators.length > 0 ? (
-              <ul>
-                {indicators.slice(0, 5).map((ind, i) => (
-                  <li key={i} style={{ marginBottom: '8px', color: '#333' }}>
-                    <strong>Date:</strong> {ind.date || 'N/A'} | <strong>RSI:</strong> {ind.rsi_14 ? Number(ind.rsi_14).toFixed(2) : (ind.rsi ? Number(ind.rsi).toFixed(2) : 'N/A')} | <strong>MACD:</strong> {ind.macd ? Number(ind.macd).toFixed(2) : 'N/A'} | <strong>SMA 20:</strong> {ind.sma_20 ? Number(ind.sma_20).toFixed(2) : (ind.ma_20 ? Number(ind.ma_20).toFixed(2) : 'N/A')}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>No indicator calculated data returned.</p>
-            )}
-          </div>
-
-        </div>
+        </>
       )}
     </div>
   );

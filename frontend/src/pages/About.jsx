@@ -1,4 +1,3 @@
-import Navbar from "../components/landing/Navbar";
 import "../components/about/About.css";
 
 import AboutHeader from "../components/about/AboutHeader";
@@ -12,7 +11,6 @@ function About() {
 
     <>
 
-      <Navbar />
 
       <main className="about-page">
 
