@@ -1,7 +1,11 @@
 import "./Hero.css";
 import { ArrowRight } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/auth";
 
 function Hero() {
+    const navigate = useNavigate();
+    const { user } = useAuth();
   return (
     <section className="hero">
 
@@ -32,11 +36,11 @@ function Hero() {
 
         <div className="hero-buttons">
 
-          <button className="btn-primary">
+          <button className="btn-primary" onClick={() => navigate(user ? "/dashboard" : "/register")}>
             Get Started
           </button>
 
-          <button className="btn-secondary">
+          <button className="btn-secondary" onClick={() => navigate("/prediction")}>
             Explore
             <ArrowRight size={18}/>
           </button>

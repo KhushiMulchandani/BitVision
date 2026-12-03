@@ -1,4 +1,3 @@
-import Navbar from "../components/landing/Navbar";
 
 import AnalyticsHeader from "../components/analytics/AnalyticsHeader";
 import MarketWorkspace from "../components/analytics/MarketWorkspace";
@@ -13,7 +12,6 @@ import "../components/analytics/Analytics.css";
 function Analytics() {
   return (
     <>
-      <Navbar />
 
       <main className="analytics-page">
 

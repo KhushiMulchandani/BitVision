@@ -1,0 +1,84 @@
+.bv-auth{min-height:calc(100vh - 80px);display:grid;grid-template-columns:1fr 1fr;background:#F7FAF7;font-family:'Inter',sans-serif;color:#0F172A}
+
+/* brand panel */
+.bv-auth-brand{
+  position:relative;overflow:hidden;padding:64px 56px;display:flex;flex-direction:column;justify-content:center;gap:28px;
+  background:linear-gradient(145deg,#4D9362 0%,#5FA777 55%,#84CC16 130%);color:#fff;
+}
+.bv-auth-brand::after{
+  content:"";position:absolute;right:-120px;bottom:-120px;width:360px;height:360px;border-radius:50%;
+  background:rgba(255,255,255,.10);
+}
+.bv-auth-brand h2{font-family:'Space Grotesk',sans-serif;font-size:2.2rem;line-height:1.2;color:#fff;margin:0;-webkit-text-fill-color:#fff}
+.bv-auth-brand p{font-size:1.02rem;line-height:1.6;color:rgba(255,255,255,.9);margin:0;max-width:420px}
+.bv-auth-points{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:16px;position:relative;z-index:1}
+.bv-auth-points li{display:flex;gap:14px;align-items:flex-start;font-size:.98rem;color:#fff}
+.bv-auth-points .ico{
+  flex:0 0 38px;height:38px;border-radius:12px;background:rgba(255,255,255,.18);
+  display:flex;align-items:center;justify-content:center;
+}
+.bv-auth-points b{display:block;font-size:1rem;margin-bottom:2px}
+.bv-auth-points span.sub{font-size:.88rem;color:rgba(255,255,255,.85)}
+
+/* form side */
+.bv-auth-side{display:flex;align-items:center;justify-content:center;padding:40px 20px}
+.bv-auth-card{
+  width:100%;max-width:440px;background:#fff;border:1px solid #E5E7EB;border-radius:24px;
+  padding:40px 36px;box-shadow:0 24px 60px rgba(15,23,42,.07);
+}
+.bv-auth-card h1{
+  font-family:'Space Grotesk',sans-serif;font-size:1.9rem;line-height:1.2;margin:0 0 6px;
+  color:#0F172A;-webkit-text-fill-color:#0F172A;background:none;
+}
+.bv-auth-sub{font-size:.95rem;color:#64748B;margin:0 0 26px}
+
+.bv-auth-field{margin-bottom:18px}
+.bv-auth-field label{display:block;font-size:.85rem;font-weight:600;color:#0F172A;margin-bottom:7px}
+.bv-auth-wrap{position:relative}
+.bv-auth .bv-input{
+  display:block;width:100%;height:48px;padding:0 14px;margin:0;
+  font-family:'Inter',sans-serif;font-size:.98rem !important;line-height:48px;font-weight:400;
+  color:#0F172A;background:#fff;border:1px solid #D1D5DB;border-radius:12px;outline:none;
+  transition:border-color .15s,box-shadow .15s;
+}
+.bv-auth .bv-input::placeholder{color:#9CA3AF}
+.bv-auth .bv-input:focus{border-color:#5FA777;box-shadow:0 0 0 4px rgba(95,167,119,.18)}
+.bv-auth .bv-input.has-error{border-color:#DC2626}
+.bv-auth .bv-input.has-toggle{padding-right:46px}
+.bv-auth .bv-input:-webkit-autofill,
+.bv-auth .bv-input:-webkit-autofill:focus{
+  -webkit-box-shadow:0 0 0 1000px #fff inset !important;-webkit-text-fill-color:#0F172A !important;
+  font-size:.98rem !important;
+}
+.bv-auth-eye{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);width:38px;height:38px;border:none;
+  background:transparent;color:#64748B;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+}
+.bv-auth-eye:hover{background:#F1F5F9;color:#0F172A}
+
+.bv-auth-error{background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;border-radius:12px;padding:11px 14px;margin-bottom:18px;font-size:.9rem}
+.bv-auth-fielderr{color:#B91C1C;font-size:.8rem;margin-top:5px}
+
+.bv-auth-rules{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.bv-auth-rules li{font-size:.82rem;color:#94A3B8;display:flex;gap:8px;align-items:center}
+.bv-auth-rules li.ok{color:#15803D}
+.bv-auth-rules li::before{content:"○";font-size:.8rem}
+.bv-auth-rules li.ok::before{content:"✓";font-weight:700}
+
+.bv-auth-submit{
+  width:100%;height:50px;margin-top:6px;border:none;border-radius:999px;background:#5FA777;color:#fff;
+  font-family:inherit;font-size:1rem;font-weight:600;cursor:pointer;transition:background .2s,transform .1s;
+}
+.bv-auth-submit:hover{background:#4D9362}
+.bv-auth-submit:active{transform:translateY(1px)}
+.bv-auth-submit:disabled{opacity:.6;cursor:not-allowed}
+.bv-auth-alt{text-align:center;margin:22px 0 0;font-size:.92rem;color:#64748B}
+.bv-auth-alt a{color:#4D9362;font-weight:600;text-decoration:none}
+.bv-auth-alt a:hover{text-decoration:underline}
+.auth-loading{padding:80px 16px;text-align:center;color:#64748B}
+
+@media(max-width:900px){
+  .bv-auth{grid-template-columns:1fr}
+  .bv-auth-brand{display:none}
+  .bv-auth-card{padding:32px 24px}
+}

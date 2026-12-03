@@ -1,185 +1,104 @@
-import "./PredictionTable.css";
+import { useEffect, useMemo, useState } from "react";
+import API from "../../services/api";
+import "../../styles/page-shell.css";
 
-import {
-  FaArrowTrendUp,
-  FaArrowTrendDown,
-} from "react-icons/fa6";
+const usd = (v) =>
+  `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function PredictionTable() {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    API.get("backtest/", { params: { days: 30, model: "stacked", page_size: 1000 } })
+      .then((res) => {
+        if (!cancelled) setRows(res.data.results ?? res.data);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load past predictions.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const { table, hits, counted } = useMemo(() => {
+    const asc = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+    const withDir = asc.map((r, i) => {
+      const prev = i > 0 ? Number(asc[i - 1].actual_price) : null;
+      const pred = Number(r.predicted_price);
+      const actual = Number(r.actual_price);
+      const hit = prev != null ? pred > prev === actual > prev : null;
+      return { ...r, pred, actual, err: pred - actual, hit };
+    });
+    const known = withDir.filter((r) => r.hit !== null);
+    return {
+      table: [...withDir].reverse().slice(0, 10),
+      hits: known.filter((r) => r.hit).length,
+      counted: known.length,
+    };
+  }, [rows]);
+
   return (
-    <section className="prediction-table-section">
+    <section className="page-shell tight">
+      <div className="bv-pagehead">
+        <h2>Recent forecasts</h2>
+        <p>
+          The stacked model's latest predictions compared with what Bitcoin actually closed at.
+          {counted > 0 && ` It called the direction correctly on ${hits} of ${counted} days (${((hits / counted) * 100).toFixed(0)}%).`}
+        </p>
+      </div>
 
-      <div className="table-header">
+      {error && <div className="bv-note error">{error}</div>}
+      {loading && <div className="bv-loading">Loading past predictions…</div>}
+      {!loading && !error && table.length === 0 && (
+        <div className="bv-note warn">No completed predictions yet.</div>
+      )}
 
-        <div>
-
-          <span className="table-badge">
-            Prediction History
-          </span>
-
-          <h2>Recent Forecasts</h2>
-
-          <p>
-            Compare previous AI predictions with actual market
-            performance.
+      {!loading && table.length > 0 && (
+        <div className="bv-card">
+          <div className="bv-tablewrap">
+            <table className="bv-table">
+              <thead>
+                <tr>
+                  <th>For date</th>
+                  <th className="bv-num">Predicted</th>
+                  <th className="bv-num">Actual</th>
+                  <th className="bv-num">Error</th>
+                  <th className="bv-num">Error %</th>
+                  <th>Direction</th>
+                </tr>
+              </thead>
+              <tbody>
+                {table.map((r) => (
+                  <tr key={r.id ?? r.date}>
+                    <td>{r.date}</td>
+                    <td className="bv-num">{usd(r.pred)}</td>
+                    <td className="bv-num">{usd(r.actual)}</td>
+                    <td className="bv-num">{r.err >= 0 ? "+" : "−"}{usd(Math.abs(r.err))}</td>
+                    <td className="bv-num">{((Math.abs(r.err) / r.actual) * 100).toFixed(2)}%</td>
+                    <td>
+                      {r.hit === null ? (
+                        <span className="bv-muted">n/a</span>
+                      ) : (
+                        <span className={`bv-badge ${r.hit ? "good" : "bad"}`}>{r.hit ? "Correct" : "Missed"}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="bv-muted" style={{ marginTop: 12 }}>
+            Error = predicted − actual. Direction compares each prediction with the previous day's close.
           </p>
-
         </div>
-
-      </div>
-
-      <div className="table-card">
-
-        <table>
-
-          <thead>
-
-            <tr>
-
-              <th>Date</th>
-
-              <th>Predicted</th>
-
-              <th>Actual</th>
-
-              <th>Difference</th>
-
-              <th>Status</th>
-
-              <th>Confidence</th>
-
-            </tr>
-
-          </thead>
-
-          <tbody>
-
-            <tr>
-
-              <td>04 Aug</td>
-
-              <td>₹98,56,450</td>
-
-              <td>₹98,22,900</td>
-
-              <td className="positive">
-
-                <FaArrowTrendUp />
-
-                +2.56%
-
-              </td>
-
-              <td>
-
-                <span className="status success">
-
-                  Bullish
-
-                </span>
-
-              </td>
-
-              <td>94%</td>
-
-            </tr>
-
-            <tr>
-
-              <td>03 Aug</td>
-
-              <td>₹97,84,120</td>
-
-              <td>₹97,10,520</td>
-
-              <td className="negative">
-
-                <FaArrowTrendDown />
-
-                -1.28%
-
-              </td>
-
-              <td>
-
-                <span className="status danger">
-
-                  Bearish
-
-                </span>
-
-              </td>
-
-              <td>92%</td>
-
-            </tr>
-
-            <tr>
-
-              <td>02 Aug</td>
-
-              <td>₹98,02,640</td>
-
-              <td>₹97,88,700</td>
-
-              <td className="positive">
-
-                <FaArrowTrendUp />
-
-                +0.84%
-
-              </td>
-
-              <td>
-
-                <span className="status success">
-
-                  Bullish
-
-                </span>
-
-              </td>
-
-              <td>91%</td>
-
-            </tr>
-
-            <tr>
-
-              <td>01 Aug</td>
-
-              <td>₹96,95,300</td>
-
-              <td>₹97,42,810</td>
-
-              <td className="negative">
-
-                <FaArrowTrendDown />
-
-                -0.62%
-
-              </td>
-
-              <td>
-
-                <span className="status danger">
-
-                  Bearish
-
-                </span>
-
-              </td>
-
-              <td>90%</td>
-
-            </tr>
-
-          </tbody>
-
-        </table>
-
-      </div>
-
+      )}
     </section>
   );
 }
