@@ -63,9 +63,6 @@ function PredictionResult({ data, model, loading, error }) {
           <strong className={noisy ? "" : isUp ? "positive" : "negative"}>
             {noisy ? "Flat" : isUp ? "Up" : "Down"} ({change >= 0 ? "+" : ""}{change.toFixed(2)}%)
           </strong>          
-          <strong className={noisy ? "" : isUp ? "positive" : "negative"}>
-            {noisy ? "Flat" : isUp ? "Up" : "Down"} ({change >= 0 ? "+" : ""}{change.toFixed(2)}%)
-          </strong>
         </div>
 
         <div className="summary-row">
