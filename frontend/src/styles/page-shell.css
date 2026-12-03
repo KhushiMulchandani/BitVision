@@ -62,3 +62,7 @@
 .bv-seg.wide button{flex:1}
 .bv-seg button.buy.on{color:#15803D}
 .bv-seg button.sell.on{color:#B91C1C}
+.page-shell .bv-stat{align-items:center}
+.page-shell .bv-stat span,
+.page-shell .bv-stat strong{font-size:.95rem;line-height:1.5;margin:0}
+.page-shell .bv-stat strong{text-align:right;white-space:nowrap}
