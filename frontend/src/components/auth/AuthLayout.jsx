@@ -1,5 +1,5 @@
 import { ShieldCheck, TrendingUp, Wallet } from "lucide-react";
-import "./Auth.css";
+import "./auth.css";
 
 function AuthLayout({ title, subtitle, children }) {
   return (
